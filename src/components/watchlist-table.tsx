@@ -1,9 +1,10 @@
 import type { WatchlistProject } from "@/lib/types";
 import { formatAmount, formatNumber } from "@/lib/format";
+import { HelpTip } from "@/components/help-tip";
 
 export function WatchlistTable({ projects }: { projects: WatchlistProject[] }) {
   return <section className="card"><h3>Active project watchlist</h3><p className="card-subtitle">Projects that may need delivery or budget attention</p>
-    {projects.length ? <div className="table-wrap"><table className="watch-table"><thead><tr><th>Project</th><th>Team / Owner</th><th>Status</th><th>Days to due</th><th>Budget</th><th>Utilization</th></tr></thead>
+    {projects.length ? <div className="table-wrap"><table className="watch-table"><thead><tr><th>Project<HelpTip text="Project name or ID from the project delivery report." /></th><th>Team / Owner<HelpTip text="Team and owner associated with the project." /></th><th>Status<HelpTip text="Current project status recorded in the report." /></th><th>Days to due<HelpTip text="Calendar days between the report date and the project due date. Negative values indicate overdue projects." /></th><th>Budget<HelpTip text="Actual project cost compared with budgeted cost." /></th><th>Utilization<HelpTip text="Actual cost divided by budgeted cost, multiplied by 100." /></th></tr></thead>
       <tbody>{projects.map((project, index) => {
         const blocked = (project.status || "").toLowerCase().includes("block");
         const utilization = project.budget_utilization_pct;

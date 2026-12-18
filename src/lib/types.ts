@@ -61,6 +61,7 @@ export type ProjectDeliveryKpis = {
 
 export type KpiData = {
   period?: { start?: string; end?: string; as_of_date?: string };
+  kpi_descriptions?: Partial<Record<"sales_kpis" | "people_ops_kpis" | "project_delivery_kpis", Record<string, string>>>;
   sales_kpis?: SalesKpis;
   people_ops_kpis?: PeopleOpsKpis;
   project_delivery_kpis?: ProjectDeliveryKpis;
@@ -98,4 +99,17 @@ export type DashboardData = {
   syncStates: SourceSyncState[];
   selected: BusinessReport | null;
   error?: string;
+};
+
+export type WorkflowEvent = {
+  id: string | number;
+  run_id: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  event_type: string | null;
+  severity: string | null;
+  node: string | null;
+  message: string | null;
+  details: unknown;
+  created_at: string;
 };

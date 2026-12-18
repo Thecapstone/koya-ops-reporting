@@ -5,7 +5,7 @@ A server-rendered Next.js dashboard for operational KPIs and executive insights 
 ## Getting started
 
 1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+2. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `N8N_REPORT_TRIGGER_URL`.
 3. Start the app with `npm run dev`.
 
 The service role key is used only by the server-side Supabase client. Never add it to a `NEXT_PUBLIC_` variable or client component. If credentials are absent or the tables are empty, the dashboard shows an onboarding state.

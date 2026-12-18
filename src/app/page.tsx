@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { Activity, CalendarDays, Database, FileClock } from "lucide-react";
 import { AiInsightsPanel } from "@/components/ai-insights-panel";
 import { DomainCharts } from "@/components/domain-charts";
 import { ExecutiveBanner } from "@/components/executive-banner";
 import { RefreshButton } from "@/components/refresh-button";
+import { DateRangeFilter } from "@/components/date-range-filter";
 import { SyncStatusBar } from "@/components/sync-status-bar";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getDashboardData } from "@/lib/supabase";
@@ -16,38 +18,44 @@ function QualityNotice({ limitations, notes }: { limitations: string[]; notes: s
   </details>;
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ run_id?: string }> }) {
+type HomeParams = { run_id?: string; range?: string; start_date?: string; end_date?: string };
+
+export default async function Home({ searchParams }: { searchParams: Promise<HomeParams> }) {
   const params = await searchParams;
-  const { reports, syncStates, selected, error } = await getDashboardData(params.run_id);
+  const { reports, syncStates, selected, error } = await getDashboardData({ runId: params.run_id, range: params.range, startDate: params.start_date, endDate: params.end_date });
   const kpis = selected?.kpi_data;
   const sales = kpis?.sales_kpis ?? {};
   const projects = kpis?.project_delivery_kpis ?? {};
   const people = kpis?.people_ops_kpis ?? {};
+  const hasDateFilter = Boolean(params.range && params.range !== "all");
 
   return <main className="page-shell">
     <div className="topline">
       <div className="brand"><span className="brand-mark"><Activity size={18} /></span> EXECUTIVE OPERATIONS <span style={{ color: "#9aa8b7", fontWeight: 400 }}> / INTELLIGENCE</span></div>
-      <div className="top-actions"><span className="period-pill"><CalendarDays size={14} /> Reporting period: {selected ? `${formatDate(selected.period_start)} – ${formatDate(selected.period_end)}` : "Awaiting first report"}</span><RefreshButton /></div>
+      <div className="top-actions"><span className="period-pill"><CalendarDays size={14} /> Reporting period: {selected ? `${formatDate(selected.period_start)} – ${formatDate(selected.period_end)}` : "Awaiting first report"}</span><Link className="refresh-button link-button" href="/workflow-events">Workflow events</Link><RefreshButton /></div>
     </div>
 
     <header className="hero">
       <div><p className="eyebrow">Executive dashboard</p><h1>Business overview</h1><p className="subhead">A clear view of performance, delivery, and organizational health.</p></div>
       {!!reports.length && <form action="/" method="get" style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+        <input type="hidden" name="range" value={params.range ?? "all"} /><input type="hidden" name="start_date" value={params.start_date ?? ""} /><input type="hidden" name="end_date" value={params.end_date ?? ""} />
         <label className="selector-label">Report run<select name="run_id" defaultValue={selected?.run_id ?? ""}>
           {reports.map((report) => <option key={report.run_id} value={report.run_id}>{report.run_id} · {formatDate(report.created_at)}</option>)}
         </select></label><button className="refresh-button" type="submit">View</button>
       </form>}
     </header>
 
-    {error && <div className="error-banner">{error} Configure the Supabase connection to load live reporting data.</div>}
+    <DateRangeFilter range={params.range} startDate={params.start_date} endDate={params.end_date} />
+
+    {error && <div className="error-banner">{error}</div>}
     <SyncStatusBar states={syncStates} />
 
     {!selected ? <section className="empty-card">
-      <span className="empty-icon"><Database size={22} /></span><h2>Waiting for your first reporting run</h2>
-      <p>Once n8n writes a completed report to <code>public.business_reports</code>, your operational KPIs and executive insights will appear here. Connect Supabase to begin.</p>
+      <span className="empty-icon"><Database size={22} /></span><h2>{hasDateFilter ? "No reports match this date range" : "Waiting for your first reporting run"}</h2>
+      <p>{hasDateFilter ? "Choose a wider reporting range or a different custom range to find a report." : <>Once n8n writes a completed report to <code>public.business_reports</code>, your operational KPIs and executive insights will appear here. Connect Supabase to begin.</>}</p>
       {error && <p className="error-note">Connection status: {error}</p>}
     </section> : <>
-      <DomainCharts sales={sales} projects={projects} people={people} />
+      <DomainCharts sales={sales} projects={projects} people={people} descriptions={kpis?.kpi_descriptions} />
       <section className="ai-section">
         <ExecutiveBanner summary={selected.ai_report?.executive_summary} />
         <AiInsightsPanel report={selected.ai_report} />
