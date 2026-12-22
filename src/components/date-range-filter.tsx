@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type DateRangeFilterProps = { range?: string; startDate?: string; endDate?: string };
 
@@ -13,13 +14,13 @@ function presetDates(range: string) {
   return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
+/** Filters the reports already stored in Supabase. It never triggers n8n: generating a report is a separate action. */
 export function DateRangeFilter({ range = "all", startDate, endDate }: DateRangeFilterProps) {
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
   const [message, setMessage] = useState("");
 
-  async function applyRange(event: FormEvent<HTMLFormElement>) {
+  function applyRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setMessage("");
 
     const form = new FormData(event.currentTarget);
@@ -30,39 +31,19 @@ export function DateRangeFilter({ range = "all", startDate, endDate }: DateRange
 
     if (selectedRange === "custom" && (!dates?.start || !dates.end)) {
       setMessage("Choose both a start date and an end date.");
-      setBusy(false);
       return;
     }
     if (dates && dates.start > dates.end) {
       setMessage("Start date must be on or before the end date.");
-      setBusy(false);
       return;
     }
 
-    try {
-      const response = await fetch("/api/refresh-data", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dates ? { custom_start: dates.start, custom_end: dates.end } : {}),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Unable to run the workflow for this range.");
-      if (!result.updated) {
-        setMessage(result.message || "Workflow started, but no new report is available yet.");
-        setBusy(false);
-        return;
-      }
-
-      const query = new URLSearchParams({ range: selectedRange });
-      if (dates) {
-        query.set("start_date", dates.start);
-        query.set("end_date", dates.end);
-      }
-      window.location.assign(`/?${query.toString()}`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to run the workflow for this range.");
-      setBusy(false);
+    if (selectedRange === "all" || !dates) {
+      router.push("/");
+      return;
     }
+    const query = new URLSearchParams({ range: selectedRange, start_date: dates.start, end_date: dates.end });
+    router.push(`/?${query.toString()}`);
   }
 
   return <div>
@@ -78,7 +59,7 @@ export function DateRangeFilter({ range = "all", startDate, endDate }: DateRange
       </label>
       <label className="selector-label">Start date<input type="date" name="start_date" defaultValue={startDate ?? ""} /></label>
       <label className="selector-label">End date<input type="date" name="end_date" defaultValue={endDate ?? ""} /></label>
-      <button className="refresh-button" disabled={busy} type="submit">{busy ? "Running workflow..." : "Apply range"}</button>
+      <button className="refresh-button" type="submit">Apply range</button>
     </form>
     {message && <p className="range-message" role="status">{message}</p>}
   </div>;

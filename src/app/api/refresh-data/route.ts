@@ -52,7 +52,10 @@ export async function POST(request: Request) {
     if (!response.ok) {
       const responseText = (await response.text()).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
       const detail = responseText ? ` ${responseText}` : "";
-      return NextResponse.json({ error: `The n8n webhook returned HTTP ${response.status}.${detail}` }, { status: 502 });
+      const hint = response.status === 500
+        ? " n8n received the request but could not start the workflow; open the workflow in n8n to find the failing node or credential."
+        : "";
+      return NextResponse.json({ error: `The n8n webhook returned HTTP ${response.status}.${detail}${hint}` }, { status: 502 });
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -65,16 +68,32 @@ export async function POST(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(10000) }) },
     });
+    const range = typeof customStart === "string" && typeof customEnd === "string" ? { start: customStart, end: customEnd } : undefined;
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const { data, error } = await supabase.from("business_reports").select("created_at")
-        .gt("created_at", startedAt).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (error) {
-        return NextResponse.json({ ok: true, updated: false, message: `Workflow started, but the report could not be checked in Supabase: ${error.message}` });
+      // A new report, for the requested range when one was given.
+      let reportQuery = supabase.from("business_reports").select("run_id").gt("created_at", startedAt);
+      if (range) reportQuery = reportQuery.eq("period_start", range.start).eq("period_end", range.end);
+      // n8n skips saving when an identical report already exists and logs a duplicate_report event instead.
+      let duplicateQuery = supabase.from("workflow_events").select("run_id").eq("event_type", "duplicate_report").gt("created_at", startedAt);
+      if (range) duplicateQuery = duplicateQuery.eq("period_start", range.start).eq("period_end", range.end);
+      const [reportResult, duplicateResult] = await Promise.all([
+        reportQuery.order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        duplicateQuery.order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      const checkError = reportResult.error ?? duplicateResult.error;
+      if (checkError) {
+        return NextResponse.json({ ok: true, updated: false, message: `Workflow started, but the report could not be checked in Supabase: ${checkError.message}` });
       }
-      if (data) return NextResponse.json({ ok: true, updated: true });
+      if (reportResult.data) return NextResponse.json({ ok: true, updated: true, run_id: reportResult.data.run_id });
+      if (duplicateResult.data) {
+        let existingQuery = supabase.from("business_reports").select("run_id");
+        if (range) existingQuery = existingQuery.eq("period_start", range.start).eq("period_end", range.end);
+        const existing = await existingQuery.order("created_at", { ascending: false }).limit(1).maybeSingle();
+        return NextResponse.json({ ok: true, updated: true, unchanged: true, run_id: existing.data?.run_id });
+      }
       if (attempt < 29) await new Promise((resolve) => setTimeout(resolve, 2000));
     }
-    return NextResponse.json({ ok: true, updated: false, message: "Workflow started, but no new report appeared in Supabase within 60 seconds." });
+    return NextResponse.json({ ok: true, updated: false, message: "Workflow started, but no report for this range appeared in Supabase within 60 seconds." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to reach the n8n workflow.";
     return NextResponse.json({ error: message }, { status: 502 });

@@ -7,7 +7,7 @@ import { RefreshButton } from "@/components/refresh-button";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { SyncStatusBar } from "@/components/sync-status-bar";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { getDashboardData } from "@/lib/supabase";
+import { getDashboardData, getDateBounds } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
   const projects = kpis?.project_delivery_kpis ?? {};
   const people = kpis?.people_ops_kpis ?? {};
   const hasDateFilter = Boolean(params.range && params.range !== "all");
+  const bounds = getDateBounds({ range: params.range, startDate: params.start_date, endDate: params.end_date });
+  const requestedRange = hasDateFilter && bounds.start && bounds.end ? { start: bounds.start, end: bounds.end } : undefined;
+  const exactMatch = Boolean(requestedRange && selected && selected.period_start === requestedRange.start && selected.period_end === requestedRange.end);
+  const generateLabel = requestedRange ? `Generate report for ${formatDate(requestedRange.start)} – ${formatDate(requestedRange.end)}` : undefined;
 
   return <main className="page-shell">
     <div className="topline">
@@ -48,11 +52,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Hom
     <DateRangeFilter range={params.range} startDate={params.start_date} endDate={params.end_date} />
 
     {error && <div className="error-banner">{error}</div>}
+    {requestedRange && selected && !exactMatch && <div className="range-notice">
+      <span>No stored report covers exactly this range. Showing run {selected.run_id} ({formatDate(selected.period_start)} – {formatDate(selected.period_end)}).</span>
+      <RefreshButton range={requestedRange} label={generateLabel} />
+    </div>}
     <SyncStatusBar states={syncStates} />
 
     {!selected ? <section className="empty-card">
       <span className="empty-icon"><Database size={22} /></span><h2>{hasDateFilter ? "No reports match this date range" : "Waiting for your first reporting run"}</h2>
-      <p>{hasDateFilter ? "Choose a wider reporting range or a different custom range to find a report." : <>Once n8n writes a completed report to <code>public.business_reports</code>, your operational KPIs and executive insights will appear here. Connect Supabase to begin.</>}</p>
+      <p>{hasDateFilter ? "No stored report falls inside this range. Choose a wider range, or ask n8n to generate one." : <>Once n8n writes a completed report to <code>public.business_reports</code>, your operational KPIs and executive insights will appear here. Connect Supabase to begin.</>}</p>
+      {requestedRange && !error && <p><RefreshButton range={requestedRange} label={generateLabel} /></p>}
       {error && <p className="error-note">Connection status: {error}</p>}
     </section> : <>
       <DomainCharts sales={sales} projects={projects} people={people} descriptions={kpis?.kpi_descriptions} />
